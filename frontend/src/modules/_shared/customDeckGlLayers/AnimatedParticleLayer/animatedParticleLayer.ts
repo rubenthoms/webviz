@@ -77,8 +77,13 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
 
     declare state: {
         particles: Float32Array[];
+        isPaused: boolean;
+        lastTimeMs: number;
         stepRequested: boolean;
         gridTextureSize: number;
+
+        dataLoaded: boolean;
+        maxVelocity: number;
 
         // Shader resources
         // ! Remember to destroy these in finalizeState!
@@ -95,12 +100,6 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
         // TODO: Temp test without randomization
         initialStartPositionBuffer: Buffer;
         initialStartCellIndexBuffer: Buffer;
-
-        //
-        dataLoaded: boolean;
-        lastTimeMs: number;
-
-        maxVelocity: number;
     };
 
     getNumInstances(): number {
@@ -118,6 +117,8 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
         this.setupParticles();
 
         this.setState({ dataLoaded: true });
+
+        document.addEventListener("visibilitychange", this.onDocumentVisibilityChange);
     }
 
     override getShaders(shaders?: any) {
@@ -165,7 +166,25 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
         this.state.initialStartCellIndexBuffer.destroy();
 
         this.setState({ dataLoaded: false });
+
+        document.removeEventListener("visibilitychange", this.onDocumentVisibilityChange);
     }
+
+    // Using an arrow function here to keep "this" bound, as `.bind(this)` might
+    // cause the incorrect ref as instances are updated/replaced
+    private onDocumentVisibilityChange = () => {
+        if (this.props.paused) return;
+
+        // Ensure animation pause if  stops being visible
+        // Internally, Deck.gl updates get blocked while the document is hidden. We force the layer to
+        // pause to avoid large jumps in delta time, which causes all particles to die at the same time
+        if (document.hidden) {
+            this.setState({ isPaused: true });
+        } else if (!this.props.paused) {
+            this.setState({ lastTimeMs: this.context.timeline.getTime(), isPaused: false });
+            this.requestStep();
+        }
+    };
 
     private getParticleModuleProps(includeDeltaTime = false): AnimatedCellParticleUniformProps {
         let deltaTime = 0;
@@ -223,7 +242,7 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
 
         model.draw(opts.renderPass);
 
-        if (!this.props.paused) {
+        if (!this.state.isPaused) {
             this.requestStep();
         }
     }
@@ -242,7 +261,7 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
     }
 
     step() {
-        if (this.props.paused) return;
+        if (this.state.isPaused) return;
 
         this.runTransform();
 

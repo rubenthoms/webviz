@@ -101,7 +101,8 @@ void main() {
     }
 
     if(newAge > animatedCellParticles.maxAge) {
-        newAge = 0.0;
+        // We use mod here to avoid large deltaTimes causing ages to synchronize
+        newAge = mod(newAge, animatedCellParticles.maxAge);
         newCellIndex = -1;
     };
 

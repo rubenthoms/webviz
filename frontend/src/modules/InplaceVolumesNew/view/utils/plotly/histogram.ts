@@ -1,12 +1,16 @@
-import type { Dash, PlotData } from "plotly.js";
+import type { Dash, HistogramData, ScatterData } from "plotly.js";
 
 import { makeHistogramTrace } from "@modules/_shared/histogram";
 import { formatInplaceVolumesValue } from "@modules/_shared/InplaceVolumes/numberFormat";
 import { computeStatistics } from "@modules/_shared/utils/math/statistics";
 
+type HistogramTrace = Partial<HistogramData> & { type: "histogram" };
+type ScatterTrace = Partial<ScatterData> & { type: "scatter" };
+
 export type PlotlyHistogramTracesOptions = {
     title: string;
     values: number[];
+    realizations: number[];
     resultName: string;
     color: string;
     numBins: number;
@@ -18,6 +22,7 @@ export type PlotlyHistogramTracesOptions = {
 export function makePlotlyHistogramTraces({
     title,
     values,
+    realizations,
     resultName,
     color,
     numBins,
@@ -25,12 +30,12 @@ export function makePlotlyHistogramTraces({
     showRealizationPoints,
     showStatisticalLabels,
     showPercentageInBar,
-}: PlotlyHistogramTracesOptions): Partial<PlotData>[] {
+}: PlotlyHistogramTracesOptions): (HistogramTrace | ScatterTrace)[] {
     const finiteValues = values.filter(Number.isFinite);
     if (finiteValues.length === 0) {
         return [];
     }
-    const data: Partial<PlotData>[] = [];
+    const data: (HistogramTrace | ScatterTrace)[] = [];
 
     const histogram = makeHistogramTrace({
         xValues: finiteValues,
@@ -41,8 +46,8 @@ export function makePlotlyHistogramTraces({
     });
 
     histogram.name = title;
-    histogram.legendgroup = title;
     histogram.showlegend = true;
+    histogram.hovertemplate = `<b>${title}</b><br>Range: %{x}<br>Percentage: %{y:.2f}%<extra></extra>`;
 
     if (showStatisticalMarkers) {
         const statisticLines = createStatisticLinesForHistogram(
@@ -57,7 +62,7 @@ export function makePlotlyHistogramTraces({
     }
     data.push(histogram);
     if (showRealizationPoints) {
-        const rugTrace = createRugTraceForHistogram(values, title, color);
+        const rugTrace = createRugTraceForHistogram(values, realizations, title, color);
         data.push(rugTrace);
     }
 
@@ -74,7 +79,7 @@ function createStatisticLinesForHistogram(
     numBins: number,
     resultName: string,
     showLabels: boolean,
-): Partial<PlotData>[] {
+): ScatterTrace[] {
     const stats = computeStatistics(xValues);
     const { p10, p90, mean, min, max } = stats;
 
@@ -95,8 +100,8 @@ function createStatisticLinesForHistogram(
     const maxPercentage = Math.max(...binPercentages);
     const lineHeight = maxPercentage * 1.05;
 
-    function createLine(value: number, label: string, dash: Dash): Partial<PlotData> {
-        const trace: Partial<PlotData> = {
+    function createLine(value: number, label: string, dash: Dash): ScatterTrace {
+        const trace: ScatterTrace = {
             x: [value, value],
             y: [0, lineHeight],
             type: "scatter" as const,
@@ -104,7 +109,6 @@ function createStatisticLinesForHistogram(
             line: { color, width: 4, dash },
             showlegend: false,
             name: label,
-            legendgroup: title,
             hovertemplate: `<b>${title}</b><br><b>${label}</b><br>${resultName}: ${formatInplaceVolumesValue(value)}<extra></extra>`,
         };
 
@@ -122,7 +126,12 @@ function createStatisticLinesForHistogram(
 /**
  * Creates a rug trace showing individual realization points
  */
-function createRugTraceForHistogram(xValues: number[], title: string, color: string): Partial<PlotData> {
+function createRugTraceForHistogram(
+    xValues: number[],
+    realizations: number[],
+    title: string,
+    color: string,
+): ScatterTrace {
     return {
         x: xValues,
         y: new Array(xValues.length).fill(-2),
@@ -137,7 +146,7 @@ function createRugTraceForHistogram(xValues: number[], title: string, color: str
         },
         showlegend: false,
         name: "Realizations",
-        legendgroup: title,
-        hovertemplate: `<b>${title}</b><br>Value: %{x}<br>Realization: %{pointNumber}<extra></extra>`,
+        customdata: realizations,
+        hovertemplate: `<b>${title}</b><br>Value: %{x}<br>Realization: %{customdata}<extra></extra>`,
     };
 }

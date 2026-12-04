@@ -1,36 +1,45 @@
-import type { PlotData } from "plotly.js";
+import type { BoxData, ScatterData } from "plotly.js";
 
 import { formatInplaceVolumesValue } from "@modules/_shared/InplaceVolumes/numberFormat";
 import { computeStatistics } from "@modules/_shared/utils/math/statistics";
 
+type BoxTrace = Partial<BoxData> & { type: "box" };
+type MarkerTrace = Partial<ScatterData> & { type: "scatter" };
+
 export type PlotlyBoxPlotTracesOptions = {
     title: string;
     values: number[];
+    realizations: number[];
     resultName: string;
     color: string;
-    yAxisPosition?: number;
     showStatisticalMarkers: boolean;
     showRealizationPoints: boolean;
 };
-export function makePlotlyBoxPlotTraces(options: PlotlyBoxPlotTracesOptions): Partial<PlotData>[] {
-    const { title, values, resultName, color, yAxisPosition, showStatisticalMarkers, showRealizationPoints } = options;
-    const data: Partial<PlotData>[] = [];
+/**
+ * A horizontal box in the category row named `title`.
+ */
+export function makePlotlyBoxPlotTraces(options: PlotlyBoxPlotTracesOptions): (BoxTrace | MarkerTrace)[] {
+    const { title, values, realizations, resultName, color, showStatisticalMarkers, showRealizationPoints } = options;
+    const data: (BoxTrace | MarkerTrace)[] = [];
 
     data.push({
         x: values,
+        y: values.map(() => title),
         name: title,
-        legendgroup: title,
         type: "box",
+        orientation: "h",
         marker: { color },
-        // @ts-expect-error - missing arguments in the plotly types
-        y0: yAxisPosition ?? 0,
-        hoverinfo: "skip",
-        boxpoints: showRealizationPoints ? "all" : "outliers",
-        hovertemplate: `${title}<br>${resultName}: <b>%{x}</b> <br>Realization: <b>%{pointNumber}</b> <extra></extra>`,
+        // Plotly ignores hovertemplate on the box statistics, so use hoverinfo; points get their realization as text.
+        hoveron: "boxes+points",
+        boxpoints: showRealizationPoints ? "all" : false,
+        text: realizations.map((realization) => `Realization: ${realization}`),
+        hoverinfo: "x+text+name",
+        // Plotly cuts the name tag at 15 characters by default; sensitivity case names are longer.
+        hoverlabel: { namelength: -1 },
     });
 
     if (showStatisticalMarkers) {
-        data.push(...createQuantileAndMeanMarkerTracesForBoxPlot(title, resultName, values, yAxisPosition ?? 0, color));
+        data.push(...createQuantileAndMeanMarkerTracesForBoxPlot(title, resultName, values, color));
     }
 
     return data;
@@ -40,15 +49,14 @@ function createQuantileAndMeanMarkerTracesForBoxPlot(
     title: string,
     resultName: string,
     values: number[],
-    yPosition: number,
     ensembleColor: string | undefined,
-): Partial<PlotData>[] {
+): MarkerTrace[] {
     const stats = computeStatistics(values);
     const { p10, p90, mean } = stats;
 
-    const createMarker = (value: number, label: string) => ({
+    const createMarker = (value: number, label: string): MarkerTrace => ({
         x: [value],
-        y: [yPosition],
+        y: [title],
         type: "scatter" as const,
         hoverinfo: "x+text" as const,
         hovertext: label,

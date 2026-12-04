@@ -1,10 +1,13 @@
 import { atom } from "jotai";
 
+import { EnsembleSetAtom } from "@framework/GlobalAtoms";
 import { atomWithQueries } from "@framework/utils/atomUtils";
+import { makeDistinguishableEnsembleDisplayNameFunc } from "@modules/_shared/ensembleNameUtils";
 import {
     makeAggregatedPerRealizationDeltaTableDataQueryOptions,
     makeAggregatedPerRealizationTableDataQueryOptions,
 } from "@modules/_shared/InplaceVolumes/queryHooks";
+import { addSensitivityColumnToTablesData } from "@modules/_shared/InplaceVolumes/sensitivityUtils";
 
 import { areTableDefinitionSelectionsValidAtom, resultNameAtom } from "./baseAtoms";
 import {
@@ -13,6 +16,7 @@ import {
     ensembleIdentsWithRealizationsAtom,
     groupByIndicesAtom,
     indicesWithValuesAtom,
+    realizationToSensitivityCaseLabelMapAtom,
     tableNamesAtom,
 } from "./derivedAtoms";
 
@@ -30,6 +34,7 @@ const regularAggregatedTableDataQueriesAtom = atomWithQueries((get) => {
     const ensembleIdentsWithRealizations = get(ensembleIdentsWithRealizationsAtom);
     const areSelectedTablesComparable = get(areSelectedTablesComparableAtom);
     const areTableDefinitionSelectionsValid = get(areTableDefinitionSelectionsValidAtom);
+    const ensembleSet = get(EnsembleSetAtom);
 
     const enableQueries = areSelectedTablesComparable && areTableDefinitionSelectionsValid;
 
@@ -40,6 +45,7 @@ const regularAggregatedTableDataQueriesAtom = atomWithQueries((get) => {
         groupByIndices,
         indicesWithValues,
         enableQueries,
+        makeDistinguishableEnsembleDisplayNameFunc(ensembleSet),
     );
 });
 
@@ -57,6 +63,7 @@ const deltaAggregatedTableDataQueriesAtom = atomWithQueries((get) => {
     const deltaEnsembleIdentsWithRealizations = get(deltaEnsembleIdentsWithRealizationsAtom);
     const areSelectedTablesComparable = get(areSelectedTablesComparableAtom);
     const areTableDefinitionSelectionsValid = get(areTableDefinitionSelectionsValidAtom);
+    const ensembleSet = get(EnsembleSetAtom);
 
     const enableQueries = areSelectedTablesComparable && areTableDefinitionSelectionsValid;
 
@@ -67,6 +74,7 @@ const deltaAggregatedTableDataQueriesAtom = atomWithQueries((get) => {
         groupByIndices,
         indicesWithValues,
         enableQueries,
+        makeDistinguishableEnsembleDisplayNameFunc(ensembleSet),
     );
 });
 
@@ -77,8 +85,29 @@ const deltaAggregatedTableDataQueriesAtom = atomWithQueries((get) => {
 export const aggregatedTableDataQueriesAtom = atom((get) => {
     const regular = get(regularAggregatedTableDataQueriesAtom);
     const delta = get(deltaAggregatedTableDataQueriesAtom);
+    const realizationToSensitivityCaseLabel = get(realizationToSensitivityCaseLabelMapAtom);
 
-    const tablesData = [...regular.tablesData, ...delta.tablesData];
+    // Disabled queries keep their cached results and errors, which must not be shown for an invalid selection
+    // (e.g. one ensemble of several removed from the session)
+    if (!get(areSelectedTablesComparableAtom) || !get(areTableDefinitionSelectionsValidAtom)) {
+        return {
+            tablesData: [],
+            isFetching: false,
+            allQueriesFailed: false,
+            errors: [],
+            warnings: [],
+            droppedFluidSelections: [],
+            unmatchedRows: [],
+            numDroppedSensitivityRows: 0,
+        };
+    }
+
+    const { tablesData: regularTablesData, numDroppedRows: numDroppedSensitivityRows } =
+        realizationToSensitivityCaseLabel
+            ? addSensitivityColumnToTablesData(regular.tablesData, realizationToSensitivityCaseLabel)
+            : { tablesData: regular.tablesData, numDroppedRows: 0 };
+
+    const tablesData = [...regularTablesData, ...delta.tablesData];
 
     return {
         tablesData,
@@ -86,7 +115,9 @@ export const aggregatedTableDataQueriesAtom = atom((get) => {
         // Only surface an "all failed" state when there is genuinely no data to show.
         allQueriesFailed: (regular.allQueriesFailed || delta.allQueriesFailed) && tablesData.length === 0,
         errors: [...regular.errors, ...delta.errors],
+        warnings: [...regular.warnings, ...delta.warnings],
         droppedFluidSelections: delta.droppedFluidSelections,
         unmatchedRows: delta.unmatchedRows,
+        numDroppedSensitivityRows,
     };
 });

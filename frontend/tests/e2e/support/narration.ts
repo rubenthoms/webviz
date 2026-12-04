@@ -53,6 +53,7 @@ type WorkerMessage =
 let worker: Worker | null = null;
 let nextRequestId = 0;
 const pendingSynth = new Map<number, { resolve: (durationMs: number) => void; reject: (error: unknown) => void }>();
+const activeSynthesis = new Set<Promise<void>>();
 let readyWaiters: Array<{ resolve: () => void; reject: (error: unknown) => void }> = [];
 
 /** Lazily spawn the TTS worker and wire up its message handling. */
@@ -93,10 +94,17 @@ function getWorker(): Worker {
 function synthesizeInWorker(text: string, outPath: string): Promise<number> {
     const activeWorker = getWorker();
     const id = nextRequestId++;
-    return new Promise<number>((resolve, reject) => {
+    const request = new Promise<number>((resolve, reject) => {
         pendingSynth.set(id, { resolve, reject });
         activeWorker.postMessage({ type: "synthesize", id, text, outPath });
     });
+    const completion = request.then(
+        () => undefined,
+        () => undefined,
+    );
+    activeSynthesis.add(completion);
+    void completion.then(() => activeSynthesis.delete(completion));
+    return request;
 }
 
 /**
@@ -171,6 +179,8 @@ export function preloadNarrationModel(): Promise<void> {
 /** Shut the TTS worker down so it doesn't keep the Playwright worker process alive after the run. */
 export async function terminateNarrationWorker(): Promise<void> {
     if (worker) {
+        // Interrupting native ONNX inference can abort the entire Playwright process.
+        await Promise.all(activeSynthesis);
         await worker.terminate();
         worker = null;
     }
@@ -182,7 +192,7 @@ export async function terminateNarrationWorker(): Promise<void> {
  * recording, and writes a manifest that the post-run muxer consumes.
  */
 export class Narrator {
-    private recordingStartMs = Date.now();
+    private recordingStartMs = performance.now();
     private readonly entries: NarrationEntry[] = [];
     private readonly steps: TutorialStep[] = [];
     private readonly outputDir: string;
@@ -198,7 +208,7 @@ export class Narrator {
 
     /** Reset the timeline zero-point to now — call as close as possible to the video's first frame. */
     markRecordingStart(): void {
-        this.recordingStartMs = Date.now();
+        this.recordingStartMs = performance.now();
     }
 
     /** Add a named step at the current position in the recording. */
@@ -209,7 +219,7 @@ export class Narrator {
         }
         this.steps.push({
             title: trimmedTitle,
-            startMs: Date.now() - this.recordingStartMs + this.offsetMs,
+            startMs: Math.round(performance.now() - this.recordingStartMs + this.offsetMs),
         });
     }
 
@@ -223,15 +233,15 @@ export class Narrator {
      *    only sync up before the next step.
      */
     narrate(text: string): Promise<void> {
-        const callWallMs = Date.now();
-        const startMs = callWallMs - this.recordingStartMs + this.offsetMs;
+        const callMonotonicMs = performance.now();
+        const startMs = Math.round(callMonotonicMs - this.recordingStartMs + this.offsetMs);
         const file = `narration-${String(this.nextIndex++).padStart(3, "0")}.wav`;
         const outPath = join(this.outputDir, file);
 
         return (async () => {
             const durationMs = await synthesize(text, outPath);
             this.entries.push({ startMs, file, durationMs, text });
-            const generationMs = Date.now() - callWallMs;
+            const generationMs = performance.now() - callMonotonicMs;
             const remainingMs = durationMs - generationMs;
             if (remainingMs > 0) {
                 await new Promise((resolve) => setTimeout(resolve, remainingMs));

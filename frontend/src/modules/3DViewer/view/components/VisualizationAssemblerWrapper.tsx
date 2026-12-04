@@ -12,6 +12,7 @@ import { CustomDataProviderType } from "@modules/3DViewer/DataProviderFramework/
 import { makeDrilledWellTrajectoriesLayer3D } from "@modules/3DViewer/DataProviderFramework/visualization/makeDrilledWellTrajectoriesLayer3D";
 import { makeIntersectionRealizationGridLayer } from "@modules/3DViewer/DataProviderFramework/visualization/makeIntersectionRealizationGridLayer";
 import { makeIntersectionSeismicHoverVisualizationFunction } from "@modules/3DViewer/DataProviderFramework/visualization/makeIntersectionSeismicHoverVisualizationFunction";
+import { makePlannedWellTrajectoriesLayer3D } from "@modules/3DViewer/DataProviderFramework/visualization/makePlannedWellTrajectoriesLayer3D";
 import { makeSeismicIntersectionMeshLayer } from "@modules/3DViewer/DataProviderFramework/visualization/makeSeismicIntersectionMeshLayer";
 import { makeSeismicSlicesLayer } from "@modules/3DViewer/DataProviderFramework/visualization/makeSeismicSlicesLayer";
 import { makeWellTrajectoriesHoverVisualizationFunctions } from "@modules/3DViewer/DataProviderFramework/visualization/makeWellTrajectoriesHoverVisualizationFunctions";
@@ -56,7 +57,6 @@ import { makeDrilledWellborePicksLayer } from "@modules/_shared/DataProviderFram
 import { makeGridCellFluxLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makeGridCellFluxLayer";
 import { makeInitialFluidContactSurfaceLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makeInitialFluidContactSurfaceLayer";
 import { makePhaseFlowLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makePhaseFlowLayer";
-import { makePlannedWellTrajectoriesLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makePlannedWellTrajectoriesLayer";
 import { makePolygonsLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makePolygonsLayer";
 import { makeRealizationGridLayer } from "@modules/_shared/DataProviderFramework/visualization/deckgl/makeRealizationGridLayer";
 import type { VisualizationTarget } from "@modules/_shared/DataProviderFramework/visualization/VisualizationAssembler";
@@ -147,7 +147,7 @@ VISUALIZATION_ASSEMBLER.registerDataProviderTransformers(
     DataProviderType.PLANNED_WELL_TRAJECTORIES,
     PlannedWellboreTrajectoriesProvider,
     {
-        transformToVisualization: makePlannedWellTrajectoriesLayer,
+        transformToVisualization: makePlannedWellTrajectoriesLayer3D,
         transformToBoundingBox: makeWellTrajectoriesBoundingBox,
         transformToHoverVisualization: makeWellTrajectoriesHoverVisualizationFunctions,
     },

@@ -1,5 +1,5 @@
 import { sortBy } from "lodash-es";
-import type { Dash, PlotData } from "plotly.js";
+import type { BarData, Dash, ScatterData } from "plotly.js";
 
 import { formatInplaceVolumesValue } from "@modules/_shared/InplaceVolumes/numberFormat";
 import { BarSortBy } from "@modules/_shared/InplaceVolumes/plotOptions";
@@ -26,8 +26,8 @@ export function makePlotlyBarTraces({
     color,
     barSortBy,
     showStatisticalMarkers,
-}: PlotlyBarTracesOptions): Partial<PlotData>[] {
-    const data: Partial<PlotData>[] = [];
+}: PlotlyBarTracesOptions): (Partial<BarData> | Partial<ScatterData>)[] {
+    const data: (Partial<BarData> | Partial<ScatterData>)[] = [];
 
     // Aggregate data by x-value(group category), and calculate mean of y-values (response) for each unique x.
     // This is safe because the backend always returned data summed over realizations for each group.
@@ -55,7 +55,7 @@ export function makePlotlyBarTraces({
     // Custom hover text
     const hoverText = sortedPoints.map(
         (p) =>
-            `<b>${selectorName}:</b> ${p.x}<br><b>${resultName}:</b> ${formatInplaceVolumesValue(Number(p.y))}<extra></extra>`,
+            `<b>${title}</b><br><b>${selectorName}:</b> ${p.x}<br><b>${resultName}:</b> ${formatInplaceVolumesValue(Number(p.y))}<extra></extra>`,
     );
 
     const showText = sortedXValues.length <= MAX_LABELS_FOR_BARS;
@@ -92,14 +92,14 @@ function createStatisticLinesForBarPlot(
     title: string,
     color: string,
     resultName: string,
-): Partial<PlotData>[] {
+): Partial<ScatterData>[] {
     const stats = computeStatistics(yValues);
     const { p10, p90, mean } = stats;
 
     const xStart = xValues[0];
     const xEnd = xValues[xValues.length - 1];
 
-    function createLine(value: number, label: string, dash: Dash): Partial<PlotData> {
+    function createLine(value: number, label: string, dash: Dash): Partial<ScatterData> {
         return {
             x: [xStart, xEnd],
             y: [value, value],
@@ -108,7 +108,6 @@ function createStatisticLinesForBarPlot(
             line: { color, width: 3, dash: dash },
             showlegend: false,
             name: label,
-            legendgroup: title,
             hovertemplate: `<b>${title}</b><br><b>${label}</b><br>${resultName}: ${formatInplaceVolumesValue(value)}<extra></extra>`,
         };
     }

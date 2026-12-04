@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 import json
 import logging
 import traceback
@@ -11,9 +12,42 @@ from opentelemetry import trace
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.status import HTTP_422_UNPROCESSABLE_CONTENT, HTTP_500_INTERNAL_SERVER_ERROR
 
+from webviz_core_utils.result_with_warning import UnhandledWarningError
 from webviz_services.service_exceptions import ServiceLayerException
 
-ROOT_LOGGER = logging.getLogger()
+# Setup a dedicated logger for exceptions in the primary module
+# Use an unconventional logger name to clearly separate exception logs from other logs
+EXCEPTIONS_LOGGER = logging.getLogger("primary.EXCEPTIONS")
+
+# Separator used to frame embedded tracebacks in log messages.
+_TRACEBACK_SEPARATOR = "-" * 70
+
+
+def make_error_response(
+    status_code: int,
+    error_type: str,
+    message: str,
+    *,
+    service: str | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    """
+    Helper function to create our standardized JSON error responses
+    They have the following structure:
+        {
+            "error": {
+                "type": "<error_type>",
+                "message": "<message>",
+                "service": "<service>"  # optional
+            }
+        }
+    """
+
+    error_dict = {"type": error_type, "message": message}
+    if service is not None:
+        error_dict["service"] = service
+
+    return JSONResponse(status_code=status_code, content={"error": error_dict}, headers=headers)
 
 
 def my_http_exception_handler(request: Request, exc: StarletteHTTPException) -> Response | JSONResponse:
@@ -21,45 +55,43 @@ def my_http_exception_handler(request: Request, exc: StarletteHTTPException) -> 
     # Based on FastAPI's doc, but with logging added
     # See, https://fastapi.tiangolo.com/tutorial/handling-errors/?h=err#override-the-httpexception-error-handler
 
-    # Usually we would pass exc_info to the logger so that the telemetry will see this as an exception.
-    # This generates quite a bit of noise in the log, so try an alternative approach where we explicitly
-    # record the exception on the telemetry span below instead
-    route = _make_route_string(request)
-    exc_name = _get_exception_name(exc)
-    exc_location = _get_exception_location(exc)
-    # ROOT_LOGGER.error(f"[EXC] FastAPI HTTP exception in {route} -> {exc_name}: {str(exc)}", exc_info=exc)
-    ROOT_LOGGER.error(
-        f"[EXC] FastAPI HTTP exception in {route} -> {exc_name}: {str(exc)}\n"
-        f"Location of HTTP exception:\n  {exc_location}"
-    )
-
-    # Try and record the exception on the span
+    # Record the exception on the span
     curr_span = trace.get_current_span()
     curr_span.set_status(trace.Status(trace.StatusCode.ERROR, str(exc)))
     curr_span.record_exception(exc)
 
-    headers = getattr(exc, "headers", None)
+    # Don't log the full traceback for this class of exceptions, but simply log the location where it was raised.
+    # The full traceback can be found in the telemetry since it is recorded on the span.
+    route = _make_route_string(request)
+    exc_name = _get_exception_name(exc)
+    exc_raise_location = _make_raise_location_string(exc)
+    EXCEPTIONS_LOGGER.error(
+        f"[EXC] FastAPI HTTP exception in {route} -> {exc_name}: {str(exc)}\n"
+        f"Location of HTTP exception:\n  {exc_raise_location}"
+    )
 
+    headers = getattr(exc, "headers", None)
     if not is_body_allowed_for_status_code(exc.status_code):
         return Response(status_code=exc.status_code, headers=headers)
 
     # To be consistent with our other responses we will return the details of the HTTP exception
     # in the error.message field in the JSON response
-    return JSONResponse(
+    return make_error_response(
         status_code=exc.status_code,
+        error_type="GeneralError",
+        message=str(exc.detail),
         headers=headers,
-        content={
-            "error": {
-                "type": "GeneralError",
-                "message": str(exc.detail),
-            }
-        },
     )
 
 
 def my_request_validation_error_handler(request: Request, exc: RequestValidationError) -> Response:
     # Our customized exception handler for FastAPI's RequestValidationError that is raised when Pydantic
     # validation detects that a request contains invalid data.
+
+    # Record the full exception on the telemetry span
+    curr_span = trace.get_current_span()
+    curr_span.set_status(trace.Status(trace.StatusCode.ERROR, str(exc)))
+    curr_span.record_exception(exc)
 
     # Try and simplify the errors a little bit by just reporting msg, loc, and input
     # Also try and concatenate the loc array into a string
@@ -86,32 +118,47 @@ def my_request_validation_error_handler(request: Request, exc: RequestValidation
     exc_name = _get_exception_name(exc)
     message = f"{len(simplified_err_arr)} validation error(s): {json.dumps(simplified_err_arr)}"
 
-    # We don't pass along the exception object to the logger here since as of december 2023, the array format of
-    # the contained errors seems to cause problems with the telemetry instrumentation.
-    ROOT_LOGGER.error(f"[EXC] FastAPI validation exception in {route} -> {exc_name}: {message}")
+    EXCEPTIONS_LOGGER.error(f"[EXC] FastAPI validation exception in {route} -> {exc_name}: {message}")
 
-    # Still, try and record the exception on the telemetry span
-    curr_span = trace.get_current_span()
-    curr_span.set_status(trace.Status(trace.StatusCode.ERROR, str(exc)))
-    curr_span.record_exception(exc)
-
-    return JSONResponse(
+    return make_error_response(
         status_code=HTTP_422_UNPROCESSABLE_CONTENT,
-        content={
-            "error": {
-                "type": "RequestValidationError",
-                "message": message,
-            }
-        },
+        error_type="RequestValidationError",
+        message=message,
     )
 
 
 def service_layer_exception_handler(request: Request, exc: ServiceLayerException) -> JSONResponse:
-    # Log error with the exception message, both for the benefit of the console log itself and to propagate
-    # the exception to telemetry. For telemetry, to see this as an exception, exc_info must be passed
+    # Record full exception details on the telemetry span
+    curr_span = trace.get_current_span()
+    curr_span.set_status(trace.Status(trace.StatusCode.ERROR, str(exc)))
+    curr_span.record_exception(exc)
+
+    # For the logging, the traceback is embedded as text so it shows in the console log.
+    # We deliberately don't pass exc_info when logging since that would create an exception entry in
+    # telemetry in addition to the one we record on the span.
     route = _make_route_string(request)
     exc_name = _get_exception_name(exc)
-    ROOT_LOGGER.error(f"[EXC] Service exception in {route} -> {exc_name}: {str(exc)}", exc_info=exc)
+    exc_traceback_str = _format_exception_for_log(exc)
+    EXCEPTIONS_LOGGER.error(f"[EXC] Service exception in {route} -> {exc_name}: {str(exc)}\n{exc_traceback_str}")
+
+    return make_error_response(
+        status_code=HTTP_500_INTERNAL_SERVER_ERROR,
+        error_type=exc.get_error_type_str(),
+        message=exc.message,
+        service=exc.service,
+    )
+
+
+def unhandled_warnings_error_handler(request: Request, exc: UnhandledWarningError) -> JSONResponse:
+    # Coding error: a ResultWithWarning value was accessed before its warnings were handled.
+    # Report it with its own error type, rather than as a generic internal error, so it is easy to identify.
+    route = _make_route_string(request)
+    exc_name = _get_exception_name(exc)
+    curr_span = trace.get_current_span()
+    curr_span.set_status(trace.Status(trace.StatusCode.ERROR, str(exc)))
+    curr_span.record_exception(exc)
+    exc_traceback_str = _format_exception_for_log(exc)
+    EXCEPTIONS_LOGGER.error(f"[EXC] Unhandled warnings in {route} -> {exc_name}: {str(exc)}\n{exc_traceback_str}")
 
     return JSONResponse(
         status_code=HTTP_500_INTERNAL_SERVER_ERROR,
@@ -119,27 +166,29 @@ def service_layer_exception_handler(request: Request, exc: ServiceLayerException
             "error": {
                 "type": exc.get_error_type_str(),
                 "message": exc.message,
-                "service": exc.service,
             }
         },
     )
 
 
 def catch_all_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    # Log error with the exception message + exc_info for the telemetry
+    # Log error with the full exception traceback as a long string here
+    # Note that we don't pass exc_info to the logger here, to avoid creating a duplicate exception entry in telemetry.
+    #
+    # Also note that for the unhandled exceptions, we don't record any exception on the telemetry span, since as of
+    # version 1.8.10 of azure-monitor-opentelemetry, the instrumentation for FastApi does this automatically, and
+    # there seems to be no readily available way of disabling it in the instrumentation.
+
     route = _make_route_string(request)
     exc_name = _get_exception_name(exc)
-    ROOT_LOGGER.error(f"[EXC] Unhandled exception in {route} -> {exc_name}: {str(exc)}", exc_info=exc)
+    exc_traceback_str = _format_exception_for_log(exc)
+    EXCEPTIONS_LOGGER.error(f"[EXC] Unhandled exception in {route} -> {exc_name}: {str(exc)}\n{exc_traceback_str}")
 
     # Don't leak any information to frontend
-    return JSONResponse(
+    return make_error_response(
         status_code=HTTP_500_INTERNAL_SERVER_ERROR,
-        content={
-            "error": {
-                "type": "InternalError",
-                "message": "Internal server error",
-            }
-        },
+        error_type="InternalError",
+        message="Internal server error",
     )
 
 
@@ -149,13 +198,31 @@ def _get_exception_name(exc: Exception) -> str:
 
 
 def _make_route_string(request: Request) -> str:
+    # Construct a string representing the HTTP method and the request path for logging purposes.
+    # Does not include query parameters or the domain.
     return f"{request.method} {request.url.path}"
 
 
-def _get_exception_location(exc: Exception) -> str:
-    # Get the last frame where the exception occurred
+def _format_exception_for_log(exc: Exception) -> str:
+    # Format the exception as a string suitable for logging.
+    # Includes the full traceback surrounded by separator lines so it stands out in the console log.
+    # Note that the string returned by format_exception() already ends with a newline.
+    traceback_str = "".join(traceback.format_exception(exc))
+    return f"{_TRACEBACK_SEPARATOR}\n{traceback_str}{_TRACEBACK_SEPARATOR}"
+
+
+def _make_raise_location_string(exc: Exception) -> str:
+    # Construct a string representing the location where the exception was raised.
+    # Returns a single line string with the filename, line number, and function name.
     tb = exc.__traceback__
-    frame: traceback.FrameSummary = traceback.extract_tb(tb)[-1]
+    if tb is None:
+        return "<no traceback>"
+
+    frames = traceback.extract_tb(tb)
+    if not frames:
+        return "<no traceback>"
+
+    frame: traceback.FrameSummary = frames[-1]
     return f'file: "{frame.filename}", line: {frame.lineno}, in {frame.name}'
 
 
@@ -185,3 +252,4 @@ def configure_service_level_exception_handlers(app: FastAPI) -> None:
     """
     # ! Type check is being ignored here because the function type doesn't recognize the extended exceptions.
     app.add_exception_handler(ServiceLayerException, service_layer_exception_handler)  # type: ignore
+    app.add_exception_handler(UnhandledWarningError, unhandled_warnings_error_handler)  # type: ignore

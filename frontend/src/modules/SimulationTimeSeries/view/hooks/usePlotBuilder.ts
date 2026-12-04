@@ -23,6 +23,7 @@ import {
     filterVectorSpecificationAndIndividualStatisticsDataArray,
 } from "../utils/vectorSpecificationsAndQueriesUtils";
 
+
 import { useMakeEnsembleDisplayNameFunc } from "./useMakeEnsembleDisplayNameFunc";
 
 export function usePlotBuilder(
@@ -31,6 +32,8 @@ export function usePlotBuilder(
     vectorHexColorMap: VectorHexColorMap,
     subplotOwner: SubplotOwner,
     ensemblesParameterColoring: EnsemblesParameterColoring | null,
+    hoveredTimestampUtcMs: number | null = null,
+    isHoverExternal = false,
 ): PlotBuilder | null {
     const visualizationMode = viewContext.useSettingsToViewInterfaceValue("visualizationMode");
     const showObservations = viewContext.useSettingsToViewInterfaceValue("showObservations");
@@ -46,10 +49,12 @@ export function usePlotBuilder(
     const loadedVectorSpecificationsAndHistoricalData = useAtomValue(
         loadedRegularEnsembleVectorSpecificationsAndHistoricalDataAtom,
     );
+    const makeEnsembleDisplayName = useMakeEnsembleDisplayNameFunc();
+
     const colorByParameter = viewContext.useSettingsToViewInterfaceValue("colorByParameter");
+    const showTimestampMarker = viewContext.useSettingsToViewInterfaceValue("showTimestampMarker");
     const activeTimestampUtcMs = useAtomValue(activeTimestampUtcMsAtom).value;
 
-    const makeEnsembleDisplayName = useMakeEnsembleDisplayNameFunc(viewContext);
 
     // Do not assemble plot for invalid statistical resampling frequency
     if (isInvalidStatisticsResampleFrequency(resampleFrequency, visualizationMode)) {
@@ -58,7 +63,7 @@ export function usePlotBuilder(
 
     const scatterType =
         visualizationMode === VisualizationMode.INDIVIDUAL_REALIZATIONS ||
-            visualizationMode === VisualizationMode.STATISTICS_AND_REALIZATIONS
+        visualizationMode === VisualizationMode.STATISTICS_AND_REALIZATIONS
             ? "scattergl"
             : "scatter";
 
@@ -123,9 +128,11 @@ export function usePlotBuilder(
     }
 
     // Add time annotation if active timestamp is set
-    if (activeTimestampUtcMs) {
+    if (showTimestampMarker && activeTimestampUtcMs) {
         plotBuilder.addTimeAnnotation(activeTimestampUtcMs);
     }
+
+    plotBuilder.setHoveredTimestamp(hoveredTimestampUtcMs, isHoverExternal);
 
     plotBuilder.prepareLegendsAndTitles();
     plotBuilder.prepareAnnotations();

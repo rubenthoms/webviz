@@ -430,7 +430,7 @@ export const getRealizationsVectorData = <ThrowOnError extends boolean = false>(
         responseType: "json",
         url: "/timeseries/realizations_vector_data/",
         ...options,
-        query: { ...options.query, _rv: "b0f4b7" },
+        query: { ...options.query, _rv: "2c6811" },
     });
 
 /**
@@ -457,7 +457,7 @@ export const getDeltaEnsembleRealizationsVectorData = <ThrowOnError extends bool
         responseType: "json",
         url: "/timeseries/delta_ensemble_realizations_vector_data/",
         ...options,
-        query: { ...options.query, _rv: "557d6b" },
+        query: { ...options.query, _rv: "aa02fa" },
     });
 
 /**
@@ -493,7 +493,7 @@ export const getStatisticalVectorData = <ThrowOnError extends boolean = false>(
         responseType: "json",
         url: "/timeseries/statistical_vector_data/",
         ...options,
-        query: { ...options.query, _rv: "e5a22f" },
+        query: { ...options.query, _rv: "e95b9d" },
     });
 
 /**
@@ -520,7 +520,7 @@ export const getDeltaEnsembleStatisticalVectorData = <ThrowOnError extends boole
         responseType: "json",
         url: "/timeseries/delta_ensemble_statistical_vector_data/",
         ...options,
-        query: { ...options.query, _rv: "e5a22f" },
+        query: { ...options.query, _rv: "93eb69" },
     });
 
 /**
@@ -543,7 +543,7 @@ export const getStatisticalVectorDataPerSensitivity = <ThrowOnError extends bool
         responseType: "json",
         url: "/timeseries/statistical_vector_data_per_sensitivity/",
         ...options,
-        query: { ...options.query, _rv: "2e3104" },
+        query: { ...options.query, _rv: "7e0d62" },
     });
 
 /**
@@ -562,7 +562,7 @@ export const getInplaceTableDefinitions = <ThrowOnError extends boolean = false>
         responseType: "json",
         url: "/inplace_volumes/inplace_table_definitions/",
         ...options,
-        query: { ...options.query, _rv: "54ac4c" },
+        query: { ...options.query, _rv: "522dd4" },
     });
 
 /**
@@ -725,7 +725,7 @@ export const getSurfaceData = <ThrowOnError extends boolean = false>(
         responseType: "json",
         url: "/surface/surface_data",
         ...options,
-        query: { ...options.query, _rv: "1a245c" },
+        query: { ...options.query, _rv: "dd4465" },
     });
 
 /**
@@ -1140,7 +1140,7 @@ export const getWellCompletionsData = <ThrowOnError extends boolean = false>(
             responseType: "json",
             url: "/well_completions/well_completions_data/",
             ...options,
-            query: { ...options.query, _rv: "3fb75a" },
+            query: { ...options.query, _rv: "706749" },
         },
     );
 
@@ -1433,7 +1433,7 @@ export const getSeismicCubeMetaList = <ThrowOnError extends boolean = false>(
             responseType: "json",
             url: "/seismic/seismic_cube_meta_list/",
             ...options,
-            query: { ...options.query, _rv: "68715e" },
+            query: { ...options.query, _rv: "d893b2" },
         },
     );
 
@@ -1488,7 +1488,7 @@ export const getPolygonsDirectory = <ThrowOnError extends boolean = false>(
         responseType: "json",
         url: "/polygons/polygons_directory/",
         ...options,
-        query: { ...options.query, _rv: "714e98" },
+        query: { ...options.query, _rv: "ff99cc" },
     });
 
 /**
@@ -1593,7 +1593,7 @@ export const getRelpermRealizationData = <ThrowOnError extends boolean = false>(
         responseType: "json",
         url: "/relperm/realization_data",
         ...options,
-        query: { ...options.query, _rv: "e06a23" },
+        query: { ...options.query, _rv: "07fcfa" },
     });
 
 /**
@@ -1623,7 +1623,7 @@ export const getRftRealizationData = <ThrowOnError extends boolean = false>(
         responseType: "json",
         url: "/rft/rft_realization_data",
         ...options,
-        query: { ...options.query, _rv: "70557a" },
+        query: { ...options.query, _rv: "737ca0" },
     });
 
 /**

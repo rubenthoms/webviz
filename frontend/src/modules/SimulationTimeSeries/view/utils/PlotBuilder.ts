@@ -1,4 +1,4 @@
-import type { Annotations, Data, Layout, PlotMarker, Shape } from "plotly.js";
+import type { Annotation, Data, Layout, ScatterData, Shape } from "plotly.js";
 
 import type {
     DerivedVectorInfo_api,
@@ -9,19 +9,13 @@ import type {
     VectorStatisticData_api,
 } from "@api";
 import type { DeltaEnsembleIdent } from "@framework/DeltaEnsembleIdent";
-import { RegularEnsembleIdent } from "@framework/RegularEnsembleIdent";
-import { isEnsembleIdentOfType } from "@framework/utils/ensembleIdentUtils";
+import type { RegularEnsembleIdent } from "@framework/RegularEnsembleIdent";
 import { timestampUtcMsToCompactIsoString } from "@framework/utils/timestampUtils";
 import type { Figure } from "@modules/_shared/Figure";
 import { CoordinateDomain, makeSubplots } from "@modules/_shared/Figure";
 import { simulationUnitReformat, simulationVectorDescription } from "@modules/_shared/reservoirSimulationStringUtils";
-import type { VectorHexColorMap, VectorSpec, VectorSpecWithData } from "@modules/SimulationTimeSeries/typesAndEnums";
-import { FrequencyEnumToStringMapping, SubplotLimitDirection } from "@modules/SimulationTimeSeries/typesAndEnums";
-import { createDerivedVectorDescription } from "@modules/SimulationTimeSeries/utils/vectorDescriptionUtils";
-
-import { scaleHexColorLightness } from "./colorUtils";
-import type { EnsemblesParameterColoring } from "./ensemblesContinuousParameterColoring";
-import { getHexColorFromOwner } from "./plotColoring";
+import type { BadgeColors } from "@modules/_shared/utils/plotlyBadge";
+import { getNumericXExtent, makeRoundedBadge } from "@modules/_shared/utils/plotlyBadge";
 import {
     createHistoricalVectorTrace,
     createVectorFanchartTraces,
@@ -30,8 +24,16 @@ import {
     createVectorRealizationTraces,
     createVectorStatisticsTraces,
     getTraceLineShape,
-} from "./PlotlyTraceUtils/createVectorTracesUtils";
-import type { TimeSeriesPlotData } from "./timeSeriesPlotData";
+} from "@modules/_shared/utils/vectorTraces/createVectorTracesUtils";
+import { createLegendTrace } from "@modules/_shared/utils/vectorTraces/genericTraceUtils";
+import type { TimeSeriesPlotData } from "@modules/_shared/utils/vectorTraces/timeSeriesPlotData";
+import type { VectorHexColorMap, VectorSpec, VectorSpecWithData } from "@modules/SimulationTimeSeries/typesAndEnums";
+import { FrequencyEnumToStringMapping, SubplotLimitDirection } from "@modules/SimulationTimeSeries/typesAndEnums";
+import { createDerivedVectorDescription } from "@modules/SimulationTimeSeries/utils/vectorDescriptionUtils";
+
+import { scaleHexColorLightness } from "./colorUtils";
+import type { EnsemblesParameterColoring } from "./ensemblesContinuousParameterColoring";
+import { getHexColorFromOwner } from "./plotColoring";
 
 type VectorNameSubplotTitleMap = { [vectorName: string]: string };
 
@@ -83,6 +85,8 @@ export class PlotBuilder {
     private _vectorNameSubplotTitleMap: VectorNameSubplotTitleMap = {};
 
     private _timeAnnotationTimestamps: number[] = [];
+    private _hoveredTimestampUtcMs: number | null = null;
+    private _hoveredTimestampIsExternal = false;
 
     private _figure: Figure;
     private _numRows = 1;
@@ -307,13 +311,20 @@ export class PlotBuilder {
 
     prepareAnnotations(): void {
         // Add time annotations and shapes
+        const xExtent = getNumericXExtent(this._figure.makeData());
+        const timeShapes = this.createTimeShapes();
+        const badges = this.createTimeBadges(xExtent);
         for (let index = 0; index < this._numberOfSubplots; index++) {
             const { row, col } = this.getSubplotRowAndColFromIndex(index);
-            for (const timeAnnotation of this.createTimeAnnotations()) {
-                this._figure.addAnnotation(timeAnnotation, row, col, CoordinateDomain.DATA, CoordinateDomain.SCENE);
-            }
-            for (const timeShape of this.createTimeShapes()) {
+            // Lines are added before badges, so the badges are drawn on top of the lines
+            for (const timeShape of timeShapes) {
                 this._figure.addShape(timeShape, row, col, CoordinateDomain.DATA, CoordinateDomain.SCENE);
+            }
+            for (const badgeShape of badges.shapes) {
+                this._figure.addShape(badgeShape, row, col, CoordinateDomain.DATA, CoordinateDomain.SCENE);
+            }
+            for (const badgeAnnotation of badges.annotations) {
+                this._figure.addAnnotation(badgeAnnotation, row, col, CoordinateDomain.DATA, CoordinateDomain.SCENE);
             }
         }
     }
@@ -350,9 +361,6 @@ export class PlotBuilder {
             if (subplotIndex === -1) continue;
 
             const ensembleIdent = elm.vectorSpecification.ensembleIdent;
-
-            // As of now only regular ensembles are supported
-            if (!isEnsembleIdentOfType(ensembleIdent, RegularEnsembleIdent)) continue;
 
             const hasParameterForEnsemble = this._ensemblesParameterColoring.hasParameterForEnsemble(ensembleIdent);
 
@@ -653,24 +661,62 @@ export class PlotBuilder {
         this._timeAnnotationTimestamps.push(timestampUtcMs);
     }
 
-    private createTimeAnnotations(): Partial<Annotations>[] {
-        const timeAnnotations: Partial<Annotations>[] = [];
+    setHoveredTimestamp(timestampUtcMs: number | null, isExternal = false): void {
+        this._hoveredTimestampUtcMs = timestampUtcMs;
+        this._hoveredTimestampIsExternal = isExternal;
+    }
+
+    private getHoverBadgeColors(): BadgeColors {
+        const color = this.getHoverColor();
+        return this._hoveredTimestampIsExternal
+            ? { bgColor: "white", textColor: color, borderColor: color }
+            : { bgColor: color, textColor: "white", borderColor: color };
+    }
+
+    private getHoverColor(): string {
+        return this._hoveredTimestampIsExternal ? "rgba(220, 38, 38, 0.9)" : "rgba(107, 114, 128, 0.8)";
+    }
+
+    private createTimeBadges(xExtent: [number, number] | null): {
+        shapes: Partial<Shape>[];
+        annotations: Partial<Annotation>[];
+    } {
+        const shapes: Partial<Shape>[] = [];
+        const annotations: Partial<Annotation>[] = [];
 
         for (const timestampUtcMs of this._timeAnnotationTimestamps) {
-            timeAnnotations.push({
-                x: timestampUtcMs, // Data coordinate
-                y: -0.02, // Domain coordinate [0, 1]
-                text: timestampUtcMsToCompactIsoString(timestampUtcMs),
-                showarrow: false,
-                arrowhead: 0,
-                bgcolor: "rgba(255, 255, 255, 1)",
-                bordercolor: "rgba(255, 0, 0, 1)",
-                borderwidth: 1,
-                borderpad: 4,
-            });
+            // y is in domain coordinates [0, 1]
+            const badge = makeRoundedBadge(
+                timestampUtcMsToCompactIsoString(timestampUtcMs),
+                timestampUtcMs,
+                -0.02,
+                {
+                    bgColor: "black",
+                    textColor: "white",
+                    borderColor: "black",
+                },
+                xExtent,
+            );
+            shapes.push(badge.shape);
+            annotations.push(badge.annotation);
         }
 
-        return timeAnnotations;
+        if (
+            this._hoveredTimestampUtcMs !== null &&
+            !this._timeAnnotationTimestamps.includes(this._hoveredTimestampUtcMs)
+        ) {
+            const badge = makeRoundedBadge(
+                timestampUtcMsToCompactIsoString(this._hoveredTimestampUtcMs),
+                this._hoveredTimestampUtcMs,
+                -0.02,
+                this.getHoverBadgeColors(),
+                xExtent,
+            );
+            shapes.push(badge.shape);
+            annotations.push(badge.annotation);
+        }
+
+        return { shapes, annotations };
     }
 
     private createTimeShapes(): Partial<Shape>[] {
@@ -684,7 +730,22 @@ export class PlotBuilder {
                 y0: 0, // Domain coordinate
                 y1: 1, // Domain coordinate
                 line: {
-                    color: "red",
+                    color: "black",
+                    width: 2,
+                    dash: "dot",
+                },
+            });
+        }
+
+        if (this._hoveredTimestampUtcMs !== null) {
+            timeShapes.push({
+                type: "line",
+                x0: this._hoveredTimestampUtcMs,
+                x1: this._hoveredTimestampUtcMs,
+                y0: 0,
+                y1: 1,
+                line: {
+                    color: this.getHoverColor(),
                     width: 1,
                     dash: "dot",
                 },
@@ -692,36 +753,6 @@ export class PlotBuilder {
         }
 
         return timeShapes;
-    }
-
-    /**
-     * Create legend trace with empty x and y values to show legend for each vector/ensemble
-     *
-     * The trace is linked with specific legendgroup, and placed at subplot given by xaxis and yaxis.
-     */
-    private createLegendTrace(
-        legendName: string,
-        legendGroup: string,
-        hexColor: string,
-        legendRank: number,
-        yaxis: string,
-        xaxis: string,
-        includeMarkers = false,
-    ): Partial<TimeSeriesPlotData> {
-        return {
-            name: legendName,
-            x: [null],
-            y: [null],
-            legendgroup: legendGroup,
-            showlegend: true,
-            visible: true,
-            mode: includeMarkers ? "lines+markers" : "lines",
-            line: { color: hexColor },
-            marker: { color: hexColor },
-            legendrank: legendRank,
-            yaxis: yaxis,
-            xaxis: xaxis,
-        };
     }
 
     /**
@@ -746,14 +777,14 @@ export class PlotBuilder {
                 this._addedVectorsLegendTracker.forEach((vectorName) => {
                     const hexColor = this._vectorHexColorMap[vectorName] ?? this._traceFallbackColor;
                     this._figure.addTrace({
-                        ...this.createLegendTrace(
-                            vectorName,
-                            vectorName,
-                            hexColor,
-                            currentLegendRank++,
-                            yAxisTopRight,
-                            xAxisTopRight,
-                        ),
+                        ...createLegendTrace({
+                            name: vectorName,
+                            legendGroup: vectorName,
+                            color: hexColor,
+                            legendRank: currentLegendRank++,
+                            yaxis: yAxisTopRight,
+                            xaxis: xAxisTopRight,
+                        }),
                         uid: this.makeTraceUid("legend", "vector", vectorName),
                     });
                 });
@@ -766,14 +797,14 @@ export class PlotBuilder {
                         this._selectedVectorSpecifications.find((el) => el.ensembleIdent === ensembleIdent)?.color ??
                         this._traceFallbackColor;
                     this._figure.addTrace({
-                        ...this.createLegendTrace(
-                            legendName,
-                            legendGroup,
-                            legendColor,
-                            currentLegendRank++,
-                            xAxisTopRight,
-                            yAxisTopRight,
-                        ),
+                        ...createLegendTrace({
+                            name: legendName,
+                            legendGroup: legendGroup,
+                            color: legendColor,
+                            legendRank: currentLegendRank++,
+                            yaxis: yAxisTopRight,
+                            xaxis: xAxisTopRight,
+                        }),
                         uid: this.makeTraceUid("legend", "ensemble", legendGroup),
                     });
                 });
@@ -784,14 +815,14 @@ export class PlotBuilder {
         if (this._hasHistoryTraces) {
             const historyName = "History";
             this._figure.addTrace({
-                ...this.createLegendTrace(
-                    historyName,
-                    historyName,
-                    this._historyVectorColor,
-                    currentLegendRank++,
-                    yAxisTopRight,
-                    xAxisTopRight,
-                ),
+                ...createLegendTrace({
+                    name: historyName,
+                    legendGroup: historyName,
+                    color: this._historyVectorColor,
+                    legendRank: currentLegendRank++,
+                    yaxis: yAxisTopRight,
+                    xaxis: xAxisTopRight,
+                }),
                 uid: "legend__history",
             });
         }
@@ -801,22 +832,22 @@ export class PlotBuilder {
             const observationName = "Observation";
             const includeMarkers = true;
             this._figure.addTrace({
-                ...this.createLegendTrace(
-                    observationName,
-                    observationName,
-                    this._observationColor,
-                    currentLegendRank++,
-                    yAxisTopRight,
-                    xAxisTopRight,
-                    includeMarkers,
-                ),
+                ...createLegendTrace({
+                    name: observationName,
+                    legendGroup: observationName,
+                    color: this._observationColor,
+                    legendRank: currentLegendRank++,
+                    yaxis: yAxisTopRight,
+                    xaxis: xAxisTopRight,
+                    includeMarkers: includeMarkers,
+                }),
                 uid: "legend__observation",
             });
         }
 
         // Add color scale for color by parameter below the legends
         if (this._hasRealizationsTracesColoredByParameter && this._ensemblesParameterColoring) {
-            const colorScaleMarker: Partial<PlotMarker> = {
+            const colorScaleMarker: NonNullable<ScatterData["marker"]> = {
                 ...this._ensemblesParameterColoring.getColorScale().getAsPlotlyColorScaleMarkerObject(),
                 colorbar: {
                     title: {

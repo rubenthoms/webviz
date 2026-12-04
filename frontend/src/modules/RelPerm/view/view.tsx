@@ -31,6 +31,7 @@ export function View({ viewContext, workbenchSession, workbenchSettings }: Modul
     const relPermDataAccessorStatus = viewContext.useSettingsToViewInterfaceValue("relPermDataAccessorStatus");
     const propagatedErrorMessages = propagateAllApiErrorsToStatusWriter(relPermDataAccessorStatus.errors, statusWriter);
     const propagatedErrorMessage = propagatedErrorMessages[0] ?? null;
+
     const instanceTitle = makeRelPermPlotTitle(curveType, curveNames, visualizationSettings.groupBy);
 
     statusWriter.setLoading(relPermDataAccessorStatus.isFetching);
@@ -59,7 +60,8 @@ export function View({ viewContext, workbenchSession, workbenchSettings }: Modul
             );
         }
 
-        if (relPermDataAccessorStatus.isError) {
+        const hasPartialData = (relPermDataAccessorStatus.dataAccessor?.getEntries().length ?? 0) > 0;
+        if (relPermDataAccessorStatus.isError && !hasPartialData) {
             return (
                 <ContentMessage type={ContentMessageType.ERROR}>
                     {propagatedErrorMessage ?? "Could not load relperm data."}

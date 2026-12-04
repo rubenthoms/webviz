@@ -1,4 +1,4 @@
-import type { PlotData } from "plotly.js";
+import type { BarData, BoxData, HistogramData, ScatterData, ViolinData } from "plotly.js";
 
 import type { Table } from "@modules/_shared/InplaceVolumes/Table";
 import { PlotType } from "@modules/InplaceVolumesNew/typesAndEnums";
@@ -10,6 +10,8 @@ import { makePlotlyConvergenceTraces } from "./plotly/convergence";
 import { makePlotlyDensityTraces } from "./plotly/distribution";
 import { makePlotlyHistogramTraces } from "./plotly/histogram";
 
+export type PlotTrace = Partial<BarData | BoxData | HistogramData | ScatterData | ViolinData>;
+
 export type MakePlotDataOptions = {
     plotType: PlotType;
     firstResultName: string;
@@ -20,6 +22,8 @@ export type MakePlotDataOptions = {
     showRealizationPoints: boolean;
     showPercentageInBar: boolean;
     showStatisticalLabels: boolean;
+    /** Name the subplot in hovers, e.g. the sensitivity case when the colour is a zone. */
+    showSubplotLabelInHover?: boolean;
 };
 
 /**
@@ -36,13 +40,14 @@ export function makePlotData({
     showRealizationPoints,
     showPercentageInBar,
     showStatisticalLabels,
-}: MakePlotDataOptions): (colorEntries: ColorEntry[]) => Partial<PlotData>[] {
-    return (colorEntries: ColorEntry[]): Partial<PlotData>[] => {
-        const data: Partial<PlotData>[] = [];
-        const boxPlotKeyToPositionMap: Map<string, number> = new Map();
+    showSubplotLabelInHover = false,
+}: MakePlotDataOptions): (colorEntries: ColorEntry[], subplotLabel?: string) => PlotTrace[] {
+    return (colorEntries: ColorEntry[], subplotLabel?: string): PlotTrace[] => {
+        const data: PlotTrace[] = [];
 
         for (const entry of colorEntries) {
             const { colorLabel: title, color, table } = entry;
+            const firstEntryTraceIndex = data.length;
 
             if (plotType === PlotType.HISTOGRAM) {
                 data.push(
@@ -73,21 +78,8 @@ export function makePlotData({
                     ),
                 );
             } else if (plotType === PlotType.BOX) {
-                let yAxisPosition = boxPlotKeyToPositionMap.get(entry.colorKey);
-                if (yAxisPosition === undefined) {
-                    yAxisPosition = -boxPlotKeyToPositionMap.size; // Negative value for placing top down
-                    boxPlotKeyToPositionMap.set(entry.colorKey, yAxisPosition);
-                }
                 data.push(
-                    ...makeBoxPlot(
-                        title,
-                        table,
-                        firstResultName,
-                        color,
-                        yAxisPosition,
-                        showStatisticalMarkers,
-                        showRealizationPoints,
-                    ),
+                    ...makeBoxPlot(title, table, firstResultName, color, showStatisticalMarkers, showRealizationPoints),
                 );
             } else if (plotType === PlotType.BAR) {
                 data.push(
@@ -102,10 +94,49 @@ export function makePlotData({
                     ),
                 );
             }
+
+            for (const trace of data.slice(firstEntryTraceIndex)) {
+                trace.legendgroup = entry.colorKey;
+                if (showSubplotLabelInHover && subplotLabel) {
+                    prependHoverLine(trace, subplotLabel);
+                }
+            }
         }
 
         return data;
     };
+}
+
+/**
+ * Box statistics and density curves hover from the trace name instead, which is also the legend name.
+ */
+function prependHoverLine(trace: PlotTrace, line: string): void {
+    const prepend = (text: string) => `${line}<br>${text}`;
+    if (typeof trace.hovertemplate === "string") {
+        trace.hovertemplate = prepend(trace.hovertemplate);
+    } else if (Array.isArray(trace.hovertemplate)) {
+        trace.hovertemplate = trace.hovertemplate.map(prepend);
+    }
+    if (trace.type === "box" && Array.isArray(trace.text)) {
+        trace.text = trace.text.map((text) => prepend(String(text)));
+    }
+}
+
+/**
+ * Keeps a single legend entry per legendgroup: the first trace, across all subplots, that wants one.
+ */
+export function hideRepeatedLegendEntries(traces: PlotTrace[]): void {
+    const groupsWithLegendEntry = new Set<string | undefined>();
+    for (const trace of traces) {
+        if (trace.showlegend === false) {
+            continue;
+        }
+        if (groupsWithLegendEntry.has(trace.legendgroup)) {
+            trace.showlegend = false;
+        } else {
+            groupsWithLegendEntry.add(trace.legendgroup);
+        }
+    }
 }
 
 function makeBarPlot(
@@ -116,7 +147,7 @@ function makeBarPlot(
     color: string,
     barSortBy: BarSortBy,
     showStatisticalMarkers: boolean,
-): Partial<PlotData>[] {
+): PlotTrace[] {
     const resultColumn = table.getColumn(resultName);
 
     if (!resultColumn) {
@@ -139,7 +170,7 @@ function makeBarPlot(
     });
 }
 
-function makeConvergencePlot(title: string, table: Table, resultName: string, color: string): Partial<PlotData>[] {
+function makeConvergencePlot(title: string, table: Table, resultName: string, color: string): PlotTrace[] {
     const realColumn = table.getColumn("REAL");
     const resultColumn = table.getColumn(resultName);
     if (!realColumn) {
@@ -164,7 +195,7 @@ function makeHistogram(
     showRealizationPoints: boolean,
     showPercentageInBar: boolean,
     showStatisticalLabels: boolean,
-): Partial<PlotData>[] {
+): PlotTrace[] {
     const resultColumn = table.getColumn(resultName);
     if (!resultColumn) {
         return [];
@@ -173,6 +204,7 @@ function makeHistogram(
     return makePlotlyHistogramTraces({
         title,
         values: resultColumn.getAllRowValues() as number[],
+        realizations: getRealizations(table),
         resultName,
         color,
         numBins,
@@ -191,7 +223,7 @@ function makeDensityPlot(
     showRealizationPoints: boolean,
     showStatisticalMarkers: boolean,
     showStatisticalLabels: boolean,
-): Partial<PlotData>[] {
+): PlotTrace[] {
     const resultColumn = table.getColumn(resultName);
     if (!resultColumn) {
         return [];
@@ -202,6 +234,7 @@ function makeDensityPlot(
     return makePlotlyDensityTraces({
         title,
         values: xValues,
+        realizations: getRealizations(table),
         color,
         resultName,
         showRealizationPoints,
@@ -215,10 +248,9 @@ function makeBoxPlot(
     table: Table,
     resultName: string,
     color: string,
-    yAxisPosition?: number,
-    showStatisticalMarkers?: boolean,
-    showRealizationPoints?: boolean,
-): Partial<PlotData>[] {
+    showStatisticalMarkers: boolean,
+    showRealizationPoints: boolean,
+): PlotTrace[] {
     const resultColumn = table.getColumn(resultName);
     if (!resultColumn) {
         return [];
@@ -226,10 +258,18 @@ function makeBoxPlot(
     return makePlotlyBoxPlotTraces({
         title,
         values: resultColumn.getAllRowValues() as number[],
+        realizations: getRealizations(table),
         resultName,
         color,
-        yAxisPosition,
-        showStatisticalMarkers: showStatisticalMarkers ?? false,
-        showRealizationPoints: showRealizationPoints ?? false,
+        showStatisticalMarkers,
+        showRealizationPoints,
     });
+}
+
+function getRealizations(table: Table): number[] {
+    const realColumn = table.getColumn("REAL");
+    if (!realColumn) {
+        throw new Error("REAL column not found");
+    }
+    return realColumn.getAllRowValues() as number[];
 }

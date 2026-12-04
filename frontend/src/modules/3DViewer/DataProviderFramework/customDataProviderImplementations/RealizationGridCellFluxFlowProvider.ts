@@ -47,13 +47,10 @@ const gridCellFluxSettings = [
     Setting.GRID_NAME,
     Setting.GRID_LAYER_K,
     Setting.TIME_OR_INTERVAL,
-    Setting.PHASE,
+    Setting.FLUX_PHASES_SHOWN,
     Setting.VELOCITY_SCALE,
     Setting.PARTICLE_AMOUNT,
     Setting.SHOW_GRID_LINES,
-    // TODO: just here to show debug info, remove later
-    Setting.SHOW_CELL_INDICES,
-    Setting.SHOW_CELL_VELOCITY,
 ] as const;
 
 export type GridCellFluxSettings = typeof gridCellFluxSettings;

@@ -8,6 +8,8 @@ import type {
     GridCellFluxPhaseFlux,
 } from "@modules/_shared/DataProviderFramework/visualization/utils/types";
 
+import type { FluxPhasesShown } from "../DataProviderFramework/settings/implementations/FluxPhasesShownSetting";
+
 type Phase = "oil" | "gas" | "water";
 type Direction = "i" | "j" | "k";
 type Vec3 = [number, number, number];
@@ -18,7 +20,7 @@ const PHASE_COLORS: Record<Phase, [number, number, number]> = {
     water: [60, 120, 230],
 };
 
-export type FluxPhasesShownProp = Record<Phase, boolean>;
+export type FluxPhasesShownProp = FluxPhasesShown;
 export type FluxDirectionsShownProp = Record<Direction, boolean>;
 
 export type GridCellFluxLayerProps = CompositeLayerProps & {

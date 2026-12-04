@@ -16,13 +16,10 @@ export type GridCellLayerProps<TData = any> = {
     getFaceVelocities: Accessor<TData, FaceData<number[]>>;
     getNeighborCells: Accessor<TData, FaceData<number>>;
     velocityScale: number;
-    debug?: {
-        index?: boolean;
-        wireframe?: boolean;
-        cornerIndex?: boolean;
-        neighborIndex?: boolean;
-        velocity?: boolean;
-    };
+    showCellWireFrame: boolean;
+    showNeighborIndices: boolean;
+    showCellIndex: boolean;
+    showVelocities: boolean;
 };
 
 const DEBUG_DIRECTION_COLORS: FaceData<Readonly<[number, number, number]>> = {
@@ -98,33 +95,8 @@ export class GridCellLayer<TData> extends CompositeLayer<GridCellLayerProps<TDat
                     data: this.state.wireFrameEdges,
                     getColor: [40, 40, 40, 200],
                     widthMinPixels: 1,
-                    visible: this.props.debug?.wireframe,
+                    visible: this.props.showCellWireFrame,
                 }),
-            ),
-
-            new TextLayer(
-                this.getSubLayerProps({
-                    id: "id-corner-index-label",
-                    data: this.state.corners,
-                    visible: this.props.debug?.cornerIndex,
-                    getText: (d, ctx) => String(ctx.index % 8),
-                    getSize: 12,
-                    getPosition: (d: Position, ctx) => {
-                        const cellIndex = Math.floor(ctx.index / 8);
-                        const cell = this.props.data[cellIndex];
-                        const cellCenter = getCellCenter(applyAccessor(this.props.getCorners, cell));
-
-                        if (cellCenter.length === 2) {
-                            offsetPosition(d, [(cellCenter[0] - d[0]) * 0.1, (cellCenter[1] - d[1]) * 0.1]);
-                        } else {
-                            return offsetPosition(d, [
-                                (cellCenter[0] - d[0]) * 0.1,
-                                (cellCenter[1] - d[1]) * 0.1,
-                                (cellCenter[2]! - d[2]!) * 0.1,
-                            ]);
-                        }
-                    },
-                } as TextLayerProps),
             ),
 
             new TextLayer(
@@ -137,7 +109,7 @@ export class GridCellLayer<TData> extends CompositeLayer<GridCellLayerProps<TDat
                     sizeMinPixels: 12,
                     getText: (d: TData, { index }) => index.toString(),
                     getPosition: (d: TData) => getCellCenter(applyAccessor(this.props.getCorners, d)),
-                    visible: this.props.debug?.index,
+                    visible: this.props.showCellIndex,
                 } as TextLayerProps),
             ),
 
@@ -151,7 +123,7 @@ export class GridCellLayer<TData> extends CompositeLayer<GridCellLayerProps<TDat
                         sizeMinPixels: 12,
                         background: true,
                         fontSettings: { sdf: true },
-                        visible: this.props.debug?.neighborIndex && !["K", "-K"].includes(face),
+                        visible: this.props.showNeighborIndices && !["K", "-K"].includes(face),
                         outlineColor: [...DEBUG_DIRECTION_COLORS[face], 255],
                         outlineWidth: 3,
 
@@ -177,7 +149,7 @@ export class GridCellLayer<TData> extends CompositeLayer<GridCellLayerProps<TDat
                         id: `face-velocity-arrow-${face}`,
                         data: this.props.data,
                         _full3d: true,
-                        visible: this.props.debug?.velocity && !["K", "-K"].includes(face),
+                        visible: this.props.showVelocities && !["K", "-K"].includes(face),
                         getFillColor: [...DEBUG_DIRECTION_COLORS[face], 255],
 
                         getPolygon: (d: TData, ctx: AccessorContext<TData>) => {

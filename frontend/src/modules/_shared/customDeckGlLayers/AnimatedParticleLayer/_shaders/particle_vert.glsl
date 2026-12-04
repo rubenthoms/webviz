@@ -48,11 +48,10 @@ void main() {
         corners[6].xyz * (one_minus_u * v * w) +
         corners[7].xyz * (u * v * w);
 
-    float speedDiff = clamp(length(instanceVelocity) / animatedCellParticles.maxVelocity, 0.0, 1.0);
+    float speedDiff = length(instanceVelocity) / animatedCellParticles.maxVelocity;
     
     gl_Position = project_position_to_clipspace(interpolatedPos, posLow, vec3(0.0), geometry.position);
-    gl_PointSize = mix(1.0, animatedCellParticles.size, speedDiff) / gl_Position.w;
-
+    gl_PointSize = mix(2.0, animatedCellParticles.size, speedDiff) / gl_Position.w;
 
     DECKGL_FILTER_GL_POSITION(gl_Position, geometry);
 
@@ -63,4 +62,9 @@ void main() {
     vColor.a *= alpha;
 
     DECKGL_FILTER_COLOR(vColor, geometry);
+
+    if (length(instanceVelocity) <= 0.001) {
+        // Hide particles that aren't moving by moving them outside of clip-space
+        gl_Position.z = 2.0;
+    }
 }

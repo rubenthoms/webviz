@@ -12,12 +12,12 @@ import { range } from "lodash-es";
 import { cross, fromArray, length, subtract } from "@lib/utils/vec3";
 
 import { PHASE_COLORS_RGB } from "../constants/colors";
+import type { FluxPhasesShown } from "../DataProviderFramework/settings/implementations/FluxPhasesShownSetting";
 import type { GridCellFluxData, GridCellFluxPhaseFlux } from "../DataProviderFramework/visualization/utils/types";
-import type { Direction, Phase } from "../types/grid";
+import { PhaseEnum, type Direction, type Phase } from "../types/grid";
 
 import { AnimatedParticleLayer } from "./AnimatedParticleLayer";
 import { FACE_VELOCITY_VECTOR } from "./AnimatedParticleLayer/constants";
-import type { GridCellLayerProps } from "./AnimatedParticleLayer/GridCellLayer";
 import { GridCellLayer } from "./AnimatedParticleLayer/GridCellLayer";
 import { type FaceData, type GridCell } from "./AnimatedParticleLayer/types";
 import { makeFaceData, mapFaceData } from "./AnimatedParticleLayer/utils";
@@ -33,10 +33,13 @@ export enum SubLayerId {
 
 export type GridPhaseFluxFlowLayerProps = CompositeLayerProps & {
     data: GridCellFluxData | null;
-    phase: Phase;
+    phases: FluxPhasesShown;
     velocityScale: number;
     numParticles: number;
-    debug?: GridCellLayerProps["debug"];
+    debug?: {
+        wireframe?: boolean;
+        indices?: boolean;
+    };
 };
 
 const DIRECTION_TO_FLUX_KEY_MAP: Record<Direction, keyof GridCellFluxPhaseFlux> = {
@@ -62,7 +65,8 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
 
     declare state: {
         cellData: GridCell[];
-        velocities: FaceData<number[]>[];
+        velocityDomain: [number, number];
+        phaseVelocities: Record<Phase, FaceData<number[]>[]>;
     };
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -71,11 +75,9 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
     }
 
     updateState({
-        props,
-        oldProps,
         changeFlags,
     }: UpdateParameters<Layer<GridPhaseFluxFlowLayerProps & Required<CompositeLayerProps>>>): void {
-        if (changeFlags.dataChanged || props.phase !== oldProps.phase) {
+        if (changeFlags.dataChanged) {
             this.computeCellData();
         }
     }
@@ -83,8 +85,9 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
     computeCellData() {
         if (!this.props.data) {
             this.setState({
-                cellVelocities: [],
                 cellData: [],
+                velocityDomain: [Infinity, -Infinity],
+                phaseVelocities: { oil: [], gas: [], water: [] },
             });
             return;
         }
@@ -92,7 +95,8 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
         const { nx, ny, activeUint8Arr, cellCornersFloat32Arr, phaseFlux } = this.props.data;
 
         const cellData: Partial<GridCell>[] = [];
-        const velocities: FaceData<number[]>[] = [];
+        const velocityDomain: [number, number] = [Infinity, -Infinity];
+        const phaseVelocities: Record<Phase, FaceData<number[]>[]> = { oil: [], gas: [], water: [] };
 
         for (let cellIndex = 0; cellIndex < nx * ny; cellIndex++) {
             // TODO: Handle inactive cells more properly. The main issue is just figuring out the correct neighbor index
@@ -105,28 +109,39 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
 
             const faceCorners = getCellFaces(cellCornersFloat32Arr, cellIndex);
 
-            if (!activeUint8Arr[cellIndex]) {
-                velocities.push(makeFaceData([0, 0, 0]));
-            } else {
-                const faceFluxes: FaceData<number> = {
-                    I: getFlux(phaseFlux, this.props.phase, "i", cellIndex),
-                    J: getFlux(phaseFlux, this.props.phase, "j", cellIndex),
-                    K: 0,
-                    // ! Positive values flows **inwards**, so we flip these
-                    "-I": getFlux(phaseFlux, this.props.phase, "i", cellNeighborIndices["-I"]) * -1,
-                    "-J": getFlux(phaseFlux, this.props.phase, "j", cellNeighborIndices["-J"]) * -1,
-                    "-K": 0,
-                };
+            for (const phase of Object.values(PhaseEnum)) {
+                if (!activeUint8Arr[cellIndex]) {
+                    phaseVelocities[phase].push(makeFaceData([0, 0, 0]));
+                } else {
+                    const faceFluxes: FaceData<number> = {
+                        I: getFlux(phaseFlux, phase, "i", cellIndex),
+                        J: getFlux(phaseFlux, phase, "j", cellIndex),
+                        K: 0,
+                        // ! Positive values flows **inwards**, so we flip these
+                        "-I": getFlux(phaseFlux, phase, "i", cellNeighborIndices["-I"]) * -1,
+                        "-J": getFlux(phaseFlux, phase, "j", cellNeighborIndices["-J"]) * -1,
+                        "-K": 0,
+                    };
 
-                const faceVelocities = mapFaceData(faceFluxes, (flux, face) => {
-                    const corners = faceCorners[face];
-                    const faceArea = computeFaceArea(corners);
+                    const faceVelocities = mapFaceData(faceFluxes, (flux, face) => {
+                        const corners = faceCorners[face];
+                        const faceArea = computeFaceArea(corners);
 
-                    // TODO: The velocities are just the local u/v/w speeds; when assuming uniform cells, the vector is only ever one component...
-                    return FACE_VELOCITY_VECTOR[face].map((c) => (c * flux) / faceArea);
-                });
+                        const velocityMagnitude = flux / faceArea;
 
-                velocities.push(faceVelocities);
+                        if (Math.abs(velocityMagnitude) < velocityDomain[0]) {
+                            velocityDomain[0] = Math.abs(velocityMagnitude);
+                        }
+                        if (Math.abs(velocityMagnitude) > velocityDomain[1]) {
+                            velocityDomain[1] = Math.abs(velocityMagnitude);
+                        }
+
+                        // TODO: The velocities are just the local u/v/w speeds; when assuming uniform cells, the vector is only ever one component...
+                        return FACE_VELOCITY_VECTOR[face].map((c) => c * velocityMagnitude);
+                    });
+
+                    phaseVelocities[phase].push(faceVelocities);
+                }
             }
 
             cellData.push({
@@ -137,35 +152,50 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
 
         this.setState({
             cellData,
-            velocities,
+            phaseVelocities,
+            velocityDomain,
         });
     }
 
     renderLayers(): Layer | null | LayersList {
+        const visiblePhases = Object.entries(this.props.phases)
+            .filter(([, v]) => v)
+            .map(([k]) => k as Phase);
+
+        const particlesPerPhase = visiblePhases.length ? Math.floor(this.props.numParticles / visiblePhases.length) : 0;
+
         return [
-            new AnimatedParticleLayer({
-                ...this.getSubLayerProps({ id: "particles" }),
-                data: this.state.cellData,
+            ...Object.values(PhaseEnum).map(
+                (phase) =>
+                    new AnimatedParticleLayer({
+                        ...this.getSubLayerProps({ id: `particles-${phase}` }),
+                        data: this.state.cellData,
 
-                numParticles: this.props.numParticles,
-                velocityScale: this.props.velocityScale,
-                maxAge: 5,
-                size: 12,
-                flat: true, // Cells are generally thin, so flat looks better
+                        numParticles: particlesPerPhase,
+                        velocityScale: this.props.velocityScale,
+                        maxAge: 5,
+                        size: 12,
+                        flat: true, // Cells are generally thin, so flat looks better
 
-                color: PHASE_COLORS_RGB[this.props.phase],
+                        color: PHASE_COLORS_RGB[phase],
+                        velocityDomain: this.state.velocityDomain,
 
-                getFaceVelocities: (d, { index }) => this.state.velocities[index],
+                        paused: !visiblePhases.includes(phase),
+                        visible: visiblePhases.includes(phase),
+                        getFaceVelocities: (d, { index }) => this.state.phaseVelocities[phase][index],
 
-                updateTriggers: {
-                    getFaceVelocities: this.state.velocities,
-                },
-            }),
+                        updateTriggers: {
+                            getFaceVelocities: this.state.phaseVelocities[phase],
+                        },
+                    }),
+            ),
+
             new GridCellLayer({
                 ...this.getSubLayerProps({ id: "cell-visualizer" }),
                 data: this.state.cellData,
-                debug: this.props.debug,
-                getFaceVelocities: (d, { index }) => this.state.velocities[index],
+                showCellWireFrame: this.props.debug?.wireframe,
+                showCellIndex: this.props.debug?.indices,
+                showNeighborIndices: this.props.debug?.indices,
             }),
         ];
     }

@@ -2,14 +2,14 @@ import React from "react";
 
 import { ComponentSizeContext } from "@lib/components/_shared/contexts/componentSizeContext";
 import { GroupWithLabels } from "@lib/components/Checkbox/compositions/groupWithLabels";
+import type { Phase } from "@modules/_shared/types/grid";
 
-import type { StaticSettingComponentProps, StaticSettingImplementation } from "../../interfacesAndTypes/customSettingImplementation";
+import type {
+    StaticSettingComponentProps,
+    StaticSettingImplementation,
+} from "../../interfacesAndTypes/customSettingImplementation";
 
-export type FluxPhasesShown = {
-    oil: boolean;
-    gas: boolean;
-    water: boolean;
-};
+export type FluxPhasesShown = Partial<Record<Phase, boolean>>;
 
 type ValueType = FluxPhasesShown;
 

@@ -141,19 +141,6 @@ SettingRegistry.registerSetting(Setting.SEISMIC_SLICES, "Seismic Slices", Seismi
 SettingRegistry.registerSetting(Setting.SENSITIVITY, "Sensitivity", SensitivitySetting);
 SettingRegistry.registerSetting(Setting.SHOW_GRID_LINES, "Show Grid Lines", BooleanSetting);
 SettingRegistry.registerSetting(Setting.SHOW_CELL_VELOCITY, "Show Cell Velocities", BooleanSetting);
-// SettingRegistry.registerSetting(Setting., "Show Grid Lines", BooleanSetting);
-SettingRegistry.registerSetting(Setting.PHASE, "Phase", RadioGroupSetting, {
-    customConstructorParameters: [
-        {
-            staticOptions: [
-                { value: "oil", label: "Oil" },
-                { value: "gas", label: "Gas" },
-                { value: "water", label: "Water" },
-            ],
-            layout: "horizontal",
-        },
-    ],
-});
 SettingRegistry.registerSetting(Setting.FLUX_PHASES_SHOWN, "Flux Phases Shown", FluxPhasesShownSetting);
 SettingRegistry.registerSetting(Setting.FLUX_DIRECTIONS_SHOWN, "Flux Directions Shown", FluxDirectionsShownSetting);
 SettingRegistry.registerSetting(Setting.SHOW_GRID_POINTS, "Show Grid Points", BooleanSetting);
@@ -218,5 +205,3 @@ SettingRegistry.registerSetting(Setting.PARTICLE_AMOUNT, "Particle Density", Dro
 SettingRegistry.registerSetting(Setting.VELOCITY_SCALE, "Velocity Scale", InputNumberSetting, {
     customConstructorParameters: [{ min: 0, max: 10 }],
 });
-
-SettingRegistry.registerSetting(Setting.__TEST__GRID_INDEX, "Grid Index", DropdownNumberSetting);

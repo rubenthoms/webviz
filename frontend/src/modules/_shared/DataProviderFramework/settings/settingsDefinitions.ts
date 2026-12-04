@@ -60,7 +60,6 @@ export enum Setting {
     SENSITIVITY = "sensitivity",
     SHOW_GRID_LINES = "showGridLines",
     SHOW_CELL_VELOCITY = "showCellVelocity",
-    PHASE = "phase",
     FLUX_PHASES_SHOWN = "fluxPhasesShown",
     FLUX_DIRECTIONS_SHOWN = "fluxDirectionsShown",
     SHOW_GRID_POINTS = "showGridPoints",
@@ -89,7 +88,6 @@ export enum Setting {
     FLOW_FILTER = "flowFilter",
     PARTICLE_AMOUNT = "particleDensity",
     VELOCITY_SCALE = "velocityScale",
-    __TEST__GRID_INDEX = "gridIndex",
 
     // ! Dev testing, do not include in PR
     // __TEST__CELL_START_POS = "__test__cellStartPos",
@@ -127,11 +125,6 @@ export type SettingTypeDefinitions = {
         internalValue: boolean;
         externalValue: boolean;
         valueConstraints: null;
-    };
-    [Setting.PHASE]: {
-        internalValue: string | null;
-        externalValue: string | null;
-        valueConstraints: { value: string; label: string }[] | null;
     };
     [Setting.FLUX_PHASES_SHOWN]: {
         internalValue: FluxPhasesShown;
@@ -497,17 +490,6 @@ export type SettingTypeDefinitions = {
         externalValue: number | null;
         valueConstraints: [number, number];
     };
-
-    [Setting.__TEST__GRID_INDEX]: {
-        internalValue: number | null;
-        externalValue: number | null;
-        valueConstraints: number[];
-    };
-    // [Setting.__TEST__CELL_START_POS]: {
-    //     internalValue: [x: number, y: number, z: number] | null;
-    //     externalValue: [x: number, y: number, z: number] | null;
-    //     valueConstraints: null;
-    // };
 };
 
 export type Settings = ReadonlyArray<Setting> & { __brand?: "Settings" };

@@ -175,13 +175,10 @@ const meta: Meta<AnimatedParticleLayerStoryProps> = {
                 id: "grid-cells",
                 data: args.data,
 
-                debug: {
-                    wireframe: true,
-                    neighborIndex: showDebugGrid,
-                    // velocity: showDebugGrid,
-                    cornerIndex: showDebugGrid,
-                    index: showDebugGrid,
-                },
+                showCellWireFrame: true,
+                showCellIndex: showDebugGrid,
+                showNeighborIndices: showDebugGrid,
+                showVelocities: showDebugGrid,
             }),
 
             new AnimatedParticleLayer({

@@ -40,6 +40,7 @@ export type AnimatedParticleLayerProps<TData = GridCell> = LayerProps & {
     size: number;
     velocityScale: number;
     flat: boolean;
+    velocityDomain?: [number, number];
     // Accessors
     getCorners: Accessor<TData, Position[]>;
     getFaceVelocities: Accessor<TData, FaceData<number[]>>;
@@ -64,6 +65,7 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
         size: 12,
         velocityScale: 1,
         flat: false,
+        velocityDomain: undefined,
         getCorners: { type: "accessor", value: (d: any) => d.corners! },
         getNeighborCells: {
             type: "accessor",
@@ -321,7 +323,7 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
         const safeGridLength = Math.max(grid.length, 1);
         const gridTextureSize = Math.ceil(Math.sqrt(safeGridLength));
 
-        let maxVelocity = 0;
+        let maxVelocity = this.props.velocityDomain?.[1] ?? 0;
 
         const cellPositionTextureData: TypedArray[] = range(0, 8).map(() => {
             const slice = new Float32Array(gridTextureSize * gridTextureSize * 4);

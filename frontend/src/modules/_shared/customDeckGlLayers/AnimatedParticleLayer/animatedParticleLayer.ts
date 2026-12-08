@@ -155,17 +155,17 @@ export class AnimatedParticleLayer<TData = GridCell> extends Layer<AnimatedParti
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     finalizeState(_context: LayerContext): void {
-        this.state.model.destroy();
-        this.state.transform.destroy();
-        this.state.positionBuffers.destroy();
-        this.state.cellIndexBuffers.destroy();
-        this.state.ageBuffers.destroy();
-        this.state.gridCornerPosTexture.destroy();
-        this.state.gridFaceVelocitiesTexture.destroy();
-        this.state.gridNeighborIndexTexture.destroy();
-        this.state.instanceVelocityBuffer.destroy();
-        this.state.initialStartPositionBuffer.destroy();
-        this.state.initialStartCellIndexBuffer.destroy();
+        this.state.model?.destroy();
+        this.state.transform?.destroy();
+        this.state.positionBuffers?.destroy();
+        this.state.cellIndexBuffers?.destroy();
+        this.state.ageBuffers?.destroy();
+        this.state.gridCornerPosTexture?.destroy();
+        this.state.gridFaceVelocitiesTexture?.destroy();
+        this.state.gridNeighborIndexTexture?.destroy();
+        this.state.instanceVelocityBuffer?.destroy();
+        this.state.initialStartPositionBuffer?.destroy();
+        this.state.initialStartCellIndexBuffer?.destroy();
 
         this.setState({ dataLoaded: false });
 

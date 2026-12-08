@@ -137,7 +137,7 @@ const meta: Meta<AnimatedParticleLayerStoryProps> = {
     ],
 
     args: {
-        size: 1,
+        size: 6,
         numParticles: 10_000,
         velocityScale: 1,
         paused: false,

@@ -65,6 +65,6 @@ void main() {
 
     if (length(instanceVelocity) <= 0.001) {
         // Hide particles that aren't moving by moving them outside of clip-space
-        gl_Position.z = 2.0;
+        gl_Position.z = 99.0;
     }
 }

@@ -179,6 +179,7 @@ export class GridPhaseFluxFlowLayer extends CompositeLayer<GridPhaseFluxFlowLaye
 
                         color: PHASE_COLORS_RGB[phase],
                         velocityDomain: this.state.velocityDomain,
+                        pickable: false,
 
                         paused: !visiblePhases.includes(phase),
                         visible: visiblePhases.includes(phase),

@@ -1,9 +1,17 @@
-import type { Accessor, AccessorContext, LayerContext, Position } from "@deck.gl/core";
+import type {
+    Accessor,
+    AccessorContext,
+    CompositeLayerProps,
+    Layer,
+    LayerContext,
+    Position,
+    UpdateParameters,
+} from "@deck.gl/core";
 import { CompositeLayer } from "@deck.gl/core";
 import type { SolidPolygonLayerProps, TextLayerProps } from "@deck.gl/layers";
 import { LineLayer, SolidPolygonLayer, TextLayer } from "@deck.gl/layers";
 
-import { applyAccessor } from "@framework/utils/deckgl";
+import { applyAccessor, updateTriggerChanged } from "@framework/utils/deckgl";
 import { length, fromArray } from "@lib/utils/vec3";
 
 import { FACES } from "./constants";
@@ -67,6 +75,16 @@ export class GridCellLayer<TData> extends CompositeLayer<GridCellLayerProps<TDat
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     initializeState(_context: LayerContext): void {
+        this.buildWireframe();
+    }
+
+    updateState({
+        changeFlags,
+    }: UpdateParameters<Layer<GridCellLayerProps<TData> & Required<CompositeLayerProps>>>): void {
+        if (changeFlags.dataChanged || updateTriggerChanged(changeFlags, "getCorners")) this.buildWireframe();
+    }
+
+    private buildWireframe() {
         const { getCorners } = this.props;
 
         const wireFrameEdges: LineDatum[] = [];

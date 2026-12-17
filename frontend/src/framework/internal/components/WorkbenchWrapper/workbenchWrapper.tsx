@@ -21,6 +21,7 @@ import { ActiveSessionRecoveryDialog } from "../ActiveSessionRecoveryDialog/acti
 import { BottomBar } from "../BottomBar";
 import { CreateSnapshotDialog } from "../CreateSnapshotDialog/createSnapshotDialog";
 import { DocumentTitleSync } from "../DocumentTitleSync";
+import { HangRecoveryDialog } from "../HangRecoveryDialog";
 import { InitialEnsemblesLoadingErrorInfoDialog } from "../InitialEnsemblesLoadingErrorInfoDialog";
 import { InitialEnsemblesLoadingWarningInfoDialog } from "../InitialEnsemblesLoadingWarningInfoDialog";
 import { MultiSessionsRecoveryDialog } from "../MultiSessionsRecoveryDialog";
@@ -103,6 +104,7 @@ export function WorkbenchWrapper() {
             <TemplatesDialog workbench={workbench} />
             <TutorialsDialog workbench={workbench} />
             <MultiSessionsRecoveryDialog workbench={workbench} />
+            <HangRecoveryDialog />
             <PersistenceManagementDialog workbench={workbench} />
             <SessionErrorDialog workbench={workbench} />
         </>

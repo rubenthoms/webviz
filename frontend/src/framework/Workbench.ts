@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { GuiMessageBroker } from "./GuiMessageBroker";
 import { NavigationManager } from "./internal/NavigationManager";
+import { Watchdog } from "./internal/Watchdog";
 import { WorkbenchSessionManager } from "./internal/WorkbenchSession/WorkbenchSessionManager";
 
 /**
@@ -18,6 +19,7 @@ export class Workbench {
     private readonly _queryClient: QueryClient;
     private readonly _sessionManager: WorkbenchSessionManager;
     private readonly _navigationManager: NavigationManager;
+    private readonly _watchdog: Watchdog;
     private _isInitialized: boolean = false;
 
     constructor(queryClient: QueryClient) {
@@ -29,6 +31,8 @@ export class Workbench {
         this._navigationManager = new NavigationManager();
         this._navigationManager.setOnBeforeUnload(() => this.handleBeforeUnload());
         this._navigationManager.setOnNavigate(async () => await this.handleNavigation());
+
+        this._watchdog = new Watchdog();
     }
 
     getQueryClient(): QueryClient {
@@ -75,10 +79,12 @@ export class Workbench {
 
         this._navigationManager.start();
         await this._sessionManager.maybeOpenFromUrl();
+        this._watchdog.start();
     }
 
     beforeDestroy(): void {
         this._navigationManager.beforeDestroy();
         this._sessionManager.beforeDestroy();
+        this._watchdog.stop();
     }
 }
